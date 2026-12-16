@@ -61,14 +61,15 @@ class Report(unittest.TestCase):
         for rel in DOCUMENTS:
             shutil.copy(os.path.join(HERE, rel), os.path.join(self.root, rel))
 
-    def publish(self, days, ledger=()):
+    def publish(self, days, ledger=(), computed=None):
         """Publish [(day, nav), ...] into the checkout as the daily workflow does, and anchor it."""
         records = [{"date": d, "ts": pull.day_to_ms(d) + 86_399_000, "nav": n, "wallet": n, "mark": None}
                    for d, n in days]
         closes = {d: 50_000.0 + 100 * (i % 7) for i, (d, _) in enumerate(days)}
         equity, transfers, income, _ = pull.build(records, list(ledger), closes, VERSIONS, days[0][0], 3.0)
         manifest = pull.publish(self.root, equity, transfers, income, pull.monthly_rows(equity, transfers),
-                                {d: response(d, closes[d]) for d, _ in days}, {"account/copy.json": b"{}"})
+                                {d: response(d, closes[d]) for d, _ in days}, {"account/copy.json": b"{}"},
+                                computed)
         open(manifest + ".ots", "wb").close()
         return pull.monthly_rows(equity, transfers)
 
@@ -169,6 +170,13 @@ class Report(unittest.TestCase):
         self.publish([d for d in navs("2026-03-01", "2026-03-31") if d[0] != "2026-03-03"])
         self.assertIn("without a published valuation point at the time of this report: 2026-03-03.",
                       self.render("2026-03"))
+
+    def test_a_computed_day_is_listed_as_an_incident_and_its_file_hashed(self):
+        self.publish(navs("2026-03-01", "2026-03-31"), computed=["2026-03-03"])
+        text = self.render("2026-03")
+        self.assertIn("(Methodology, section 2): 2026-03-03.", text)
+        self.assertIn("| `data/computed_days.csv` |", text)
+        self.assertNotIn("No incident was entered", text)
 
     def test_a_month_not_yet_published_to_its_end_is_refused(self):
         self.publish(navs("2026-03-01", "2026-03-20"))

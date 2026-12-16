@@ -125,6 +125,7 @@ jobs:
           python3 pull.py --record-inception "$RECORD_FROM" \
             --archive private/archive/*.json.enc private/account/*.json.enc \
             --passphrase-file "$RUNNER_TEMP/passphrase" \
+            --notice "$RUNNER_TEMP/missing-days.txt" \
             --out "$RECORD_OUT" --ots "$RUNNER_TEMP/ots/bin/ots"
           status=$?
           shred -u "$RUNNER_TEMP/passphrase"
@@ -151,6 +152,20 @@ jobs:
           fi
           git commit --quiet -m "$message" -m "$TRAILER"
           git push --quiet
+
+      # A day the exchange gives no record of does not fail the run, so it is told to the
+      # operator separately. The notice names the day and what became of it; nothing more.
+      - name: Tell the operator if the exchange gave no record of a day
+        if: ${{ !cancelled() }}
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: |
+          if [ ! -s "$RUNNER_TEMP/missing-days.txt" ]; then echo "no recent day is missing"; exit 0; fi
+          cat "$RUNNER_TEMP/missing-days.txt"
+          if [ -z "$NTFY_TOPIC" ]; then echo "NTFY_TOPIC is not set"; exit 0; fi
+          curl -fsS -m 20 -H "Title: BTC-1: no daily record from the exchange" -H "Priority: high" \
+            -H "Tags: warning" --data-binary "@$RUNNER_TEMP/missing-days.txt" \
+            "https://ntfy.sh/$NTFY_TOPIC" > /dev/null
 
       # The Risk Limits promise a review within two business days of a level being reached
       # (section 4), so reaching one sends a notice rather than waiting to be noticed.

@@ -476,6 +476,115 @@ def day_end_mark_candles(records):
     return out
 
 
+# A day's record normally appears within hours of the day ending (as measured: by about
+# 01:20 UTC, revised until 11:19 UTC). A day that ended longer ago than this without a
+# record is told to the operator.
+RECORD_DUE_MS = 12 * 3_600_000
+
+
+def missing_days(doc, since, now):
+    """Days from `since` that ended long enough ago to have a record, and have none.
+
+    Returns (between, after): the days that lie between two records, and those that
+    come after the newest one. Only the first kind can be computed, because the next
+    record is what confirms the computation (`add_computed_records`).
+    """
+    held = {ms_to_day(int(v["updateTime"]))
+            for v in json.loads(doc["daily_records_response"])["snapshotVos"]}
+    between, after = [], []
+    if not held:
+        return between, after
+    day = max(since, min(held))
+    while day_to_ms(day) + 86_400_000 + RECORD_DUE_MS <= now or day < max(held):
+        if day not in held:
+            (between if day < max(held) else after).append(day)
+        day = ms_to_day(day_to_ms(day) + 86_400_000)
+    return between, after
+
+
+def add_computed_records(doc, days, candles):
+    """The document with a computed record for each of `days`, which lie between two records.
+
+    A day the exchange gives no record of is computed from the exchange's other records
+    (section 2): the wallet is the previous record's wallet moved by every ledger entry up
+    to the valuation point; the positions are the previous record's, moved by every fill
+    up to it (`apply_fill`); they are marked at the closing price of the public mark-price
+    candle of the day's last minute.
+
+    The computed record takes the form of the exchange's own, so it passes through every
+    check an exchange record does. The record after it is the exchange's, and its positions
+    and wallet must follow from the computed day's (`check_entries`, `build`): that is what
+    confirms the sizes, the entry prices and the wallet. The mark price alone rests on the
+    public price history.
+    """
+    vos = {ms_to_day(int(v["updateTime"])): v
+           for v in json.loads(doc["daily_records_response"])["snapshotVos"]}
+    income, fills = income_entries(doc), fills_of(doc)
+    for day in sorted(days):
+        prev = vos[ms_to_day(day_to_ms(day) - 86_400_000)]
+        start, end = int(prev["updateTime"]), day_to_ms(day) + 86_399_000
+        wallet = sum((Decimal(a["walletBalance"]) for a in prev["data"]["assets"]
+                      if a.get("asset") == BASE_CURRENCY), Decimal(0))
+        wallet += sum((Decimal(repr(e["amount"])) for e in income if start < e["ts"] <= end),
+                      Decimal(0))
+        book = {side: list(pos) for side, pos in held_sides(prev).items()}
+        for t in fills:
+            if start < int(t["time"]) <= end and not apply_fill(book, t):
+                raise SystemExit(f"a fill of {day} belongs to no side of the account, so the day "
+                                 f"cannot be computed; the record is not produced")
+        positions, unrealized = [], Decimal(0)
+        for side, (size, entry) in sorted(book.items()):
+            if not size:
+                continue
+            if day not in candles:
+                raise SystemExit(f"no public mark price for the last minute of {day}, so the day "
+                                 f"cannot be computed; the record is not produced")
+            price = Decimal(candles[day][4])
+            amount = size if side == "LONG" else -size
+            owed = amount * (price - entry)
+            unrealized += owed
+            positions.append({"symbol": INSTRUMENT, "positionAmt": str(amount),
+                              "entryPrice": str(entry), "markPrice": str(price),
+                              "unRealizedProfit": str(owed)})
+        vos[day] = {"type": "futures", "updateTime": end, "data": {
+            "assets": [{"asset": BASE_CURRENCY, "walletBalance": str(wallet),
+                        "marginBalance": str(wallet + unrealized)}],
+            "position": positions}}
+    return {**doc, "daily_records_response": json.dumps(
+        {"snapshotVos": [vos[day] for day in sorted(vos)]})}
+
+
+def first_waiting(between, now):
+    """The day the record must stop before, or None when every missing day may be computed.
+
+    A missing day is computed once it is older than SETTLE_DAYS, so that a record the
+    exchange hands out late is used instead. Missing days in a row wait for the last of
+    them, because only the record after it confirms them.
+    """
+    unsettled = ms_to_day(now - SETTLE_DAYS * 86_400_000)
+    waiting = [d for d in between if d >= unsettled]
+    if not waiting:
+        return None
+    day = waiting[0]
+    while ms_to_day(day_to_ms(day) - 86_400_000) in between:
+        day = ms_to_day(day_to_ms(day) - 86_400_000)
+    return day
+
+
+def missing_notice(states, now):
+    """What the operator is told about the missing days, or "" when there is nothing new.
+
+    `states` is [(day, what became of it)]. A day is named while it is at most a day older
+    than SETTLE_DAYS: from the run that first finds it missing to the one that computes it.
+    """
+    recent = ms_to_day(now - (SETTLE_DAYS + 1) * 86_400_000)
+    lines = [f"{day}: {what}" for day, what in states if day >= recent]
+    if not lines:
+        return ""
+    return ("The exchange has given no daily record of the account for:\n" + "\n".join(lines)
+            + "\nA missed valuation point is entered in the incident log (Methodology, section 5).\n")
+
+
 def check_marks(records, candles):
     """Days whose record does not carry the end-of-day mark price (section 2).
 
@@ -962,6 +1071,7 @@ EQUITY_COLUMNS = ["date_utc", "mark_ts_utc", "flow_frac", "ret_twr", "nav_idx",
 INCOME_COLUMNS = ["date_utc", "realized_pnl_frac", "costs_frac", "other_frac", "other_types"]
 TRANSFER_COLUMNS = ["ts_utc", "amount_frac", "kind"]
 VALUATION_COLUMNS = ["ts_utc", "nav_before_frac"]                  # section 3
+COMPUTED_COLUMNS = ["date_utc"]                                    # section 2
 CORRECTIONS_COLUMNS = ["date", "file", "column", "published_value", "corrected_value",
                        "reason"]                                   # section 5
 MONTHLY_COLUMNS = ["month", "through_utc",
@@ -1152,7 +1262,7 @@ def retained_copies(copies):
     return out
 
 
-def publish(root, equity, transfers, income_daily, monthly, benchmark, private):
+def publish(root, equity, transfers, income_daily, monthly, benchmark, private, computed=None):
     """Write the record into a checkout of it (sections 5 and 6), or write nothing.
 
     The manifest covers two kinds of file, so that the day's hash reaches
@@ -1167,6 +1277,12 @@ def publish(root, equity, transfers, income_daily, monthly, benchmark, private):
     without its benchmark response, or a manifest that already exists stops the
     run with nothing written.
 
+    `computed` names the days computed because the exchange gave no record of them
+    (section 2), and is published as data/computed_days.csv; None where the record does
+    not compute such days. A day once published as computed stays listed: if the exchange
+    hands out its record afterwards and a figure differs, the check of the published rows
+    stops the run.
+
     Returns the path of the manifest, named after the last day it publishes, or
     None when there is no new day to publish.
     """
@@ -1174,6 +1290,13 @@ def publish(root, equity, transfers, income_daily, monthly, benchmark, private):
               ("data/income_daily.csv", income_daily, INCOME_COLUMNS),
               ("data/transfers.csv", transfers, TRANSFER_COLUMNS),
               ("data/flow_valuations.csv", valuation_rows(transfers), VALUATION_COLUMNS)]
+    if computed is not None:
+        path = os.path.join(root, "data/computed_days.csv")
+        listed_before = read_bytes(path).decode().split()[1:] if os.path.exists(path) else []
+        shown = {r["date_utc"] for r in equity}
+        tables.append(("data/computed_days.csv",
+                       [{"date_utc": d} for d in sorted(set(listed_before) | (set(computed) & shown))],
+                       COMPUTED_COLUMNS))
     corrections = "data/corrections.csv"
     lines, corrected = check_corrected(os.path.join(root, tables[0][0]), tables[0][0], equity,
                                        EQUITY_COLUMNS, logged_corrections(os.path.join(root, corrections)))
@@ -1323,6 +1446,11 @@ def main():
     ap.add_argument("--out", metavar="DIR",
                     help="a checkout of the record to publish into; without it nothing is written")
     ap.add_argument("--ots", default="ots", help="the OpenTimestamps client")
+    ap.add_argument("--compute-missing-days", action="store_true",
+                    help="compute a day the exchange gives no record of (section 2); without it "
+                         "the next interval spans the day")
+    ap.add_argument("--notice", metavar="FILE",
+                    help="write here what to tell the operator about days without a record")
     a = ap.parse_args()
 
     copies = {path: read_archive(path, a.passphrase_file) for path in a.archive}
@@ -1332,8 +1460,29 @@ def main():
                             registered_commitments(a.accounts), os.environ.get(ACCOUNT_SALT))
     print(f"# the account the key reads, against the register: agrees in {checked} copies")
     history = combine([doc for _, doc in copies.values()])
+
+    # A day the exchange gives no record of is told to the operator. Where the record
+    # computes such days, it ends at the day before one until the day may be computed.
+    between, after = missing_days(history, a.record_inception, now_ms())
+    stop = first_waiting(between, now_ms()) if a.compute_missing_days else None
+    computed = [d for d in between if a.compute_missing_days and (stop is None or d < stop)]
+    states = ([(d, "computed from the exchange's ledger, fills and public mark price" if d in computed
+                else "waiting for the exchange; computed if no record comes" if stop
+                else "left without a row; the next interval spans it") for d in between]
+              + [(d, "no later record has come either") for d in after])
+    for day, what in states:
+        print(f"# the exchange has given no record of {day}: {what}")
+    if a.notice:
+        with open(a.notice, "w", encoding="utf-8") as f:
+            f.write(missing_notice(states, now_ms()))
+    if computed:
+        history = add_computed_records(history, computed, day_end_mark_candles(
+            [{"date": d, "ts": day_to_ms(d) + 86_399_000} for d in computed]))
+
     records = daily_records(history)
     income = income_entries(history)
+    if stop:
+        records = [r for r in records if r["date"] < stop]
     if not records:
         raise SystemExit("the copies hold no record of the account")
 
@@ -1398,7 +1547,8 @@ def main():
 
     if a.out:
         manifest = publish(a.out, equity, transfers, income_daily, monthly, benchmark,
-                           retained_copies({path: plain for path, (plain, _) in copies.items()}))
+                           retained_copies({path: plain for path, (plain, _) in copies.items()}),
+                           computed if a.compute_missing_days else None)
         if manifest is None:
             print("# nothing new to publish; nothing written")
         else:

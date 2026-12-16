@@ -44,6 +44,8 @@ import report_pdf  # noqa: E402
 
 DATA = ["data/corrections.csv", "data/equity_daily.csv", "data/income_daily.csv",
         "data/monthly.csv", "data/transfers.csv"]
+# Held only by a record that computes the days the exchange gives no record of.
+COMPUTED = "data/computed_days.csv"
 
 # The column that identifies a row of each table, as data/corrections.csv names it.
 KEYS = {"data/equity_daily.csv": "date_utc", "data/income_daily.csv": "date_utc",
@@ -230,7 +232,8 @@ def days_between(first, last):
 def render(root, month):
     if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month):
         refuse(f"{month!r} is not a month")
-    contents = {rel: read_bytes(root, rel) for rel in DATA}
+    data = DATA + [COMPUTED] if os.path.exists(os.path.join(root, COMPUTED)) else DATA
+    contents = {rel: read_bytes(root, rel) for rel in data}
     manifest, hashes = anchored_in(root, contents)
     tables = {rel: list(csv.DictReader(io.StringIO(data.decode()))) for rel, data in contents.items()}
     corrections = apply_corrections(tables)
@@ -445,6 +448,7 @@ def render(root, month):
     w("### Incidents")
     w("")
     missed = [d for d in days_between(first, last) if d not in by_date]
+    computed = [r["date_utc"] for r in tables.get(COMPUTED, []) if r["date_utc"][:7] == month]
     entered = [r for r in registers["incidents"] if list(r.values())[0][:7] == month]
     actions = [r for r in registers["interventions"] if list(r.values())[0][:7] == month]
     if entered:
@@ -456,12 +460,17 @@ def render(root, month):
         w("Days of the month without a published valuation point at the time of this report: "
           + ", ".join(missed) + ".")
         w("")
+    if computed:
+        w("Days of the month of which the exchange gave no daily record, and whose valuation point was "
+          "computed from its ledger, fills and public mark price (Methodology, section 2): "
+          + ", ".join(computed) + ".")
+        w("")
     if actions:
         w("Manual actions, as entered in the intervention log:")
         w("")
         L += table(list(actions[0].keys()), [list(r.values()) for r in actions])
         w("")
-    if not (entered or missed or actions):
+    if not (entered or missed or computed or actions):
         w("No incident was entered in the incident log for the month, no manual action was logged, and "
           "every day of the month has a published valuation point.")
         w("")
@@ -480,7 +489,7 @@ def render(root, month):
     # 8. Hashes
     w("## 8. Data files and proofs")
     w("")
-    L += table(["File", "SHA-256"], [[f"`{rel}`", f"`{hashes[rel]}`"] for rel in DATA])
+    L += table(["File", "SHA-256"], [[f"`{rel}`", f"`{hashes[rel]}`"] for rel in data])
     w("")
     w(f"These are the files this report was produced from. They are listed with these hashes in "
       f"`{manifest}`, whose proof is `{manifest}.ots`. A file cannot state its own hash: the hashes of this "
