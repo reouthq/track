@@ -18,12 +18,11 @@ hashed and anchored on the Bitcoin blockchain with OpenTimestamps.
 
 ### BTC-2
 
-BTC-2 is the second program. It trades the same contract in a separate account, and its signals come
-from self-supervised, memory-based models and from trend-following rules. Some of its signals come
-from BTC-1's model, so the two results are not independent (BTC-2's Disclosure, section 1). Its
-record, documents and registers are in `btc2/`, laid out as BTC-1's are at the top of the repository
-and produced by the same scripts. What follows describes both records, and states where BTC-2's
-differs.
+BTC-2 is the second program. It trades the same contract in a separate account and uses
+self-supervised, memory-based models. Some of its signals come from BTC-1's model, so the two
+results are not independent (BTC-2's Disclosure, section 1). Its record, documents and registers are
+in `btc2/`, laid out as BTC-1's are at the top of the repository and produced by the same scripts.
+What follows describes both records, and states where BTC-2's differs.
 
 ## Contents of the record
 
@@ -165,7 +164,7 @@ The workflow file `.github/workflows/pull.yml` shows what was fetched and how it
 Currency amounts, including the size of the account, positions, fills, trade statistics,
 parameters and the model's inputs are not published. The category of the strategy (systematic,
 directional, single instrument, long and short; for BTC-1, signals from a self-supervised, memory-based model, and for
-BTC-2, from such models and from trend-following rules) is stated. The investment thesis is available to verifiers under NDA. The
+BTC-2, the use of such models) is stated. The investment thesis is available to verifiers under NDA. The
 implementation is not published; an independent verifier under NDA may confirm the sealed
 configuration against its hash. The Disclosure sets out what is published and what is not.
 
