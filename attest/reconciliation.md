@@ -9,3 +9,4 @@ with the explanation of any difference, and the monthly report for the month sta
 | Month | Wallet balance at the month's last valuation point | Income ledger sums to that balance | Transfers match | Outcome and explanation |
 |---|---|---|---|---|
 | 2026-10 | agrees | agrees | agrees | The three sources agree. |
+| 2026-11 | agrees | agrees | agrees | The three sources agree. |
