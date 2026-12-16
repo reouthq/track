@@ -20,9 +20,9 @@ import limit_alert  # noqa: E402
 COLUMNS = "month,through_utc,drawdown,days_underwater,trailing_30d,trailing_65d"
 
 
-def run(root, topic=""):
+def run(root, topic="", *args):
     out = io.StringIO()
-    with mock.patch.object(sys, "argv", ["limit_alert.py", "--root", root]), \
+    with mock.patch.object(sys, "argv", ["limit_alert.py", "--root", root, *args]), \
             mock.patch.dict(os.environ, {"NTFY_TOPIC": topic}), contextlib.redirect_stdout(out):
         limit_alert.main()
     return out.getvalue()
@@ -59,6 +59,20 @@ class LimitAlert(unittest.TestCase):
         self.assertIn("Days underwater: review", out)
         self.assertIn("no notification channel is set", out)
         self.assertNotIn("44", out)
+
+    def test_a_program_is_assessed_on_its_own_thresholds(self):
+        repository = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, repository)
+        os.makedirs(os.path.join(repository, "btc2"))
+        with open(os.path.join(HERE, "RISK_LIMITS.md"), encoding="utf-8") as f:
+            stated = f.read()
+        self.assertIn("| Account drawdown | −30% |", stated)
+        with open(os.path.join(repository, "btc2", "RISK_LIMITS.md"), "w", encoding="utf-8") as f:
+            f.write(stated.replace("| Account drawdown | −30% |", "| Account drawdown | −10% |"))
+        self.month("2027-01,2027-01-31,0.12000000,12,0.00600000,0.31500000")
+        with mock.patch.object(limit_alert, "REPOSITORY", repository):
+            self.assertIn("Account drawdown: review", run(self.root, "", "--program", "BTC-2"))
+        self.assertIn("Account drawdown: none", run(self.root))
 
     def test_a_notice_is_sent_when_a_channel_is_set(self):
         self.month("2026-10,2026-10-31,0.44000000,12,0.00600000,0.31500000")

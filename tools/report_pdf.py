@@ -71,9 +71,15 @@ WORDMARK_TRACKING = -0.02
 # them from here). A published report is final, so these are addresses reout keeps:
 # its official channels (Disclosure, section 5). Written as a code span, either one
 # is drawn as a link.
-VERIFY = [("The record", "github.com/reouthq/track", "https://github.com/reouthq/track"),
-          ("How to check it", "reout.io/verify", "https://reout.io/verify/")]
-LINKS = {shown: uri for _, shown, uri in VERIFY}
+RECORD = {"BTC-1": "github.com/reouthq/track", "BTC-2": "github.com/reouthq/track/tree/main/btc2"}
+
+
+def verify(program="BTC-1"):
+    return [("The record", RECORD[program], "https://" + RECORD[program]),
+            ("How to check it", "reout.io/verify", "https://reout.io/verify/")]
+
+
+LINKS = {shown: uri for program in RECORD for _, shown, uri in verify(program)}
 
 
 def refuse(message):

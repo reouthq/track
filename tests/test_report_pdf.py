@@ -179,11 +179,11 @@ class Rendering(unittest.TestCase):
 
     def test_the_head_says_where_to_check_the_report_and_links_there(self):
         md = MD.replace("- Record inception: 2026-03-01\n", "- Record inception: 2026-03-01\n"
-                        + "".join(f"- {name}: `{shown}`\n" for name, shown, _ in report_pdf.VERIFY))
+                        + "".join(f"- {name}: `{shown}`\n" for name, shown, _ in report_pdf.verify()))
         md += "\n" + "\n".join(f"Paragraph {k} of a long report, so that it runs to a second page." for k in range(80))
         data = pdf(md)
         self.assertGreater(pages(data), 1)
-        for name, shown, uri in report_pdf.VERIFY:
+        for name, shown, uri in report_pdf.verify():
             self.assertIn(b"(" + name.encode() + b") Tj", data)            # a term of the head
             self.assertEqual(data.count(b"(" + shown.encode() + b") Tj"), 1)
             self.assertEqual(data.count(b"/URI (" + uri.encode() + b")"), 1)

@@ -1,0 +1,92 @@
+name: Exchange transaction record, BTC-2
+
+# The exchange's own record of BTC-2's transactions for the month just ended, kept as
+# transactions.yml keeps BTC-1's: encrypted, in the private repository, with the SHA-256 of
+# the unencrypted file.
+#
+# The log prints statuses, dates and file names only.
+
+on:
+  workflow_dispatch:
+    inputs:
+      month:
+        description: "The month, YYYY-MM (the month before this one if left empty; a month not yet ended is taken to now)"
+        required: false
+        default: ""
+  schedule:
+    # The second day, not the first: an export requested in the afternoon UTC
+    # held the account's transactions only up to the day before, so an export asked
+    # for just after a month ends may lack its last day.
+    - cron: "30 1 2 * *"
+
+permissions:
+  contents: read
+
+# A group of its own: GitHub cancels a run waiting in a group when another joins it, and
+# scheduled runs can start hours late and together. Runs of other workflows write other files,
+# so a push that comes second takes their commit and pushes again.
+concurrency:
+  group: btc2-transactions
+  cancel-in-progress: false
+
+env:
+  # Every commit says which run made it and the code the run ran, so that each
+  # commit of the record leads to its run's public log.
+  TRAILER: "Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}\nCode: ${{ github.sha }}"
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check out the private repository
+        uses: actions/checkout@v4
+        with:
+          repository: reouthq/record-raw
+          ssh-key: ${{ secrets.TRACK_RAW_DEPLOY_KEY }}
+          path: private
+
+      - name: Collect the export
+        env:
+          BINANCE_API_KEY: ${{ secrets.BTC2_BINANCE_API_KEY }}
+          BINANCE_API_SECRET: ${{ secrets.BTC2_BINANCE_API_SECRET }}
+          # The exchange's API is reached through the proxy; the file itself is
+          # served from a content network and fetched directly (transactions.py).
+          HTTPS_PROXY: ${{ secrets.TRACK_PROXY_URL }}
+          ASKED: ${{ github.event.inputs.month }}
+        run: python3 transactions.py --month "$ASKED" --out "$RUNNER_TEMP/export"
+
+      - name: Keep the export
+        env:
+          PASS: ${{ secrets.TRACK_RAW_PASSPHRASE }}
+        run: |
+          mkdir -p private/btc2/exchange
+          for file in "$RUNNER_TEMP"/export/*.zip; do
+            name=$(basename "$file")
+            (cd "$RUNNER_TEMP/export" && sha256sum "$name") > "private/btc2/exchange/$name.sha256"
+            openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -pass env:PASS \
+              -in "$file" -out "private/btc2/exchange/$name.enc"
+            shred -u "$file"
+            echo "kept: btc2/exchange/$name.enc"
+          done
+          cd private
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add btc2/exchange
+          git commit --quiet -m "exchange (BTC-2): the exchange's transaction record, $(ls btc2/exchange/*.enc | tail -1 | xargs basename)" -m "$TRAILER"
+          git push --quiet || { git pull --quiet --rebase && git push --quiet; }
+
+      # A failed run is told to the operator at once, so that a missed day is not found
+      # days later. The notice names the workflow and links its log; nothing more.
+      - name: Tell the operator the run failed
+        if: failure()
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          WORKFLOW: ${{ github.workflow }}
+        run: |
+          if [ -z "$NTFY_TOPIC" ]; then echo "NTFY_TOPIC is not set"; exit 0; fi
+          curl -fsS -m 20 -H "Title: $WORKFLOW failed" -H "Priority: high" -H "Tags: warning" \
+            -d "$RUN_URL" "https://ntfy.sh/$NTFY_TOPIC" > /dev/null

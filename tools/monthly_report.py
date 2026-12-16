@@ -8,7 +8,7 @@ Risk Limits, and the written text from the registers in `attest/`, where it was
 entered at the time. The report carries no time of its own making, so the same
 files give the same report, byte for byte.
 
-    python3 tools/monthly_report.py --month 2026-10 [--root DIR] [--ots PATH]
+    python3 tools/monthly_report.py --month 2026-10 [--program BTC-2] [--root DIR] [--ots PATH]
 
 It writes reports/YYYY-MM.md, the PDF rendered from it (tools/report_pdf.py),
 reports/YYYY-MM.sha256 with the hashes of both, and the OpenTimestamps proof of
@@ -229,7 +229,7 @@ def days_between(first, last):
     return out
 
 
-def render(root, month):
+def render(root, month, program="BTC-1"):
     if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month):
         refuse(f"{month!r} is not a month")
     data = DATA + [COMPUTED] if os.path.exists(os.path.join(root, COMPUTED)) else DATA
@@ -264,12 +264,12 @@ def render(root, month):
     w = L.append
     w(f"# Monthly report: {name}")
     w("")
-    w("BTC-1, the record of reout.")
+    w(f"{program}, the record of reout.")
     w("")
     w(f"- Month: {month}")
     w(f"- Record inception: {inception}")
     w(f"- Valuation points in this report: {first} to {m['through_utc']}")
-    for name, address, _ in report_pdf.VERIFY:
+    for name, address, _ in report_pdf.verify(program):
         w(f"- {name}: `{address}`")
     w("")
     if first > f"{month}-01":
@@ -505,17 +505,19 @@ def render(root, month):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--month", required=True, metavar="YYYY-MM")
-    ap.add_argument("--root", default=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                    help="a checkout of the record")
+    ap.add_argument("--program", default="BTC-1", choices=sorted(pull.PROGRAMS))
+    ap.add_argument("--root", help="a checkout of the program's record, unless its own folder")
     ap.add_argument("--ots", default="ots", help="the OpenTimestamps client")
     a = ap.parse_args()
+    a.root = a.root or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                    pull.PROGRAMS[a.program]["folder"])
     reports = os.path.join(a.root, "reports")
     names = [f"{a.month}.md", f"{a.month}.pdf", f"{a.month}.sha256", f"{a.month}.sha256.ots"]
     for name in names:
         if os.path.exists(os.path.join(reports, name)):
             refuse(f"reports/{name} already exists")
 
-    markdown = render(a.root, a.month).encode("utf-8")
+    markdown = render(a.root, a.month, a.program).encode("utf-8")
     pdf = report_pdf.render(markdown.decode("utf-8"), f"reports/{a.month}.md",
                             hashlib.sha256(markdown).hexdigest())
     files = {names[0]: markdown, names[1]: pdf}

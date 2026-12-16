@@ -129,7 +129,7 @@ jobs:
             git add "$dir/$MONTH.$suffix"
           done
           git commit --quiet -m "$kind: the monthly report of $MONTH" -m "$TRAILER"
-          git push --quiet
+          git push --quiet || { git pull --quiet --rebase && git push --quiet; }
 
       - name: Note a report published after the third day
         if: env.PUBLISHED != 'yes'

@@ -1,0 +1,112 @@
+name: Monthly report, BTC-2
+
+# Publishes BTC-2's report of the month just ended, as report.yml publishes BTC-1's: on the
+# third day of the month, and on each following day to the seventh if it could not be made
+# before. There is none for a month that ended by record inception.
+#
+# The log prints dates and file names only.
+
+on:
+  workflow_dispatch:
+    inputs:
+      month:
+        description: "The month to report, YYYY-MM (the month before this one if left empty)"
+        required: false
+        default: ""
+  schedule:
+    - cron: "15 0 3-7 * *"
+
+# A report of a month of the record is committed to this repository.
+permissions:
+  contents: write
+
+# A group of its own: GitHub cancels a run waiting in a group when another joins it, and
+# scheduled runs can start hours late and together. Runs of other workflows write other files,
+# so a push that comes second takes their commit and pushes again.
+concurrency:
+  group: btc2-report
+  cancel-in-progress: false
+
+env:
+  # Every commit says which run made it and the code the run ran, so that each
+  # commit of the record leads to its run's public log.
+  TRAILER: "Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}\nCode: ${{ github.sha }}"
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Choose the month
+        env:
+          ASKED: ${{ github.event.inputs.month }}
+          INCEPTION: ${{ vars.BTC2_RECORD_INCEPTION }}
+        run: |
+          month="$ASKED"
+          if [ -z "$month" ]; then
+            month=$(python3 -c 'import datetime as d
+          print((d.datetime.now(d.timezone.utc).replace(day=1) - d.timedelta(days=1)).strftime("%Y-%m"))')
+          fi
+          if ! printf '%s' "$month" | grep -Eq '^[0-9]{4}-(0[1-9]|1[0-2])$'; then
+            echo "not a month: $month"
+            exit 1
+          fi
+          echo "MONTH=$month" >> "$GITHUB_ENV"
+          # The month is the record's if it ended after record inception.
+          last=$(python3 -c 'import calendar, sys
+          y, m = map(int, sys.argv[1].split("-"))
+          print(f"{y}-{m:02d}-{calendar.monthrange(y, m)[1]}")' "$month")
+          if [ -z "$INCEPTION" ] || [ ! "$last" \> "$INCEPTION" ]; then
+            echo "the record has no report of $month${INCEPTION:+ (it begins at the end of $INCEPTION)}"
+            echo "DONE=yes" >> "$GITHUB_ENV"
+          elif [ -e "btc2/reports/$month.md" ]; then
+            echo "the report of $month is already published"
+            echo "DONE=yes" >> "$GITHUB_ENV"
+          else
+            echo "the report of $month is to be published"
+          fi
+
+      - name: Install the OpenTimestamps client
+        if: env.DONE != 'yes'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/ots"
+          "$RUNNER_TEMP/ots/bin/pip" install --quiet \
+            opentimestamps-client==0.7.2 opentimestamps==0.4.5 python-bitcoinlib==0.12.2
+          "$RUNNER_TEMP/ots/bin/pip" show opentimestamps-client | grep '^Version'
+
+      - name: Produce the report
+        if: env.DONE != 'yes'
+        run: python3 tools/monthly_report.py --program BTC-2 --month "$MONTH" --root btc2 --ots "$RUNNER_TEMP/ots/bin/ots"
+
+      - name: Commit the report
+        if: env.DONE != 'yes'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for suffix in md pdf sha256 sha256.ots; do
+            git add "btc2/reports/$MONTH.$suffix"
+          done
+          git commit --quiet -m "report (BTC-2): the monthly report of $MONTH" -m "$TRAILER"
+          git push --quiet || { git pull --quiet --rebase && git push --quiet; }
+
+      - name: Note a report published after the third day
+        if: env.DONE != 'yes'
+        run: |
+          if [ "$(date -u +%d)" != "03" ]; then
+            echo "::warning::the report of $MONTH was published on $(date -u +%Y-%m-%d), not on the third day: enter the delay in the incident log"
+          fi
+
+      # A failed run is told to the operator at once, so that a missed day is not found
+      # days later. The notice names the workflow and links its log; nothing more.
+      - name: Tell the operator the run failed
+        if: failure()
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          WORKFLOW: ${{ github.workflow }}
+        run: |
+          if [ -z "$NTFY_TOPIC" ]; then echo "NTFY_TOPIC is not set"; exit 0; fi
+          curl -fsS -m 20 -H "Title: $WORKFLOW failed" -H "Priority: high" -H "Tags: warning" \
+            -d "$RUN_URL" "https://ntfy.sh/$NTFY_TOPIC" > /dev/null

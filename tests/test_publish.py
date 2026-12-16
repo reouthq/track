@@ -247,6 +247,14 @@ class DeclaredCorrections(unittest.TestCase):
         self.assertIn("data/corrections.csv", [line.split("  ", 1)[1] for line in
                                                open(manifest).read().splitlines()])
 
+    def test_a_correction_declared_for_one_program_does_not_reach_another(self):
+        declared = pull.PROGRAMS["BTC-2"]["corrections"]
+        pull.publish(self.root, *series([(D1, 100), (D2, 110), (D3, 121)]), PRIVATE, declared=declared)
+        with self.assertRaises(SystemExit):
+            pull.publish(self.root, *series([(D1, 100), (D2, 105), (D3, 121), (self.D4, 121)]), PRIVATE,
+                         declared=declared)
+        self.assertEqual(len(self.lines("data/corrections.csv")), 1)
+
     def test_a_later_run_computing_the_same_correction_logs_nothing_new(self):
         self.publish([(D1, 100), (D2, 110), (D3, 121)])
         self.publish([(D1, 100), (D2, 105), (D3, 121), (self.D4, 121)])

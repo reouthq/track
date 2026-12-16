@@ -9,6 +9,12 @@ name: Commitment for an account
 
 on:
   workflow_dispatch:
+    inputs:
+      program:
+        description: "The program whose account is registered"
+        type: choice
+        options: [BTC-1, BTC-2]
+        default: BTC-1
 
 permissions:
   contents: read
@@ -31,10 +37,12 @@ jobs:
         env:
           PASS: ${{ secrets.TRACK_RAW_PASSPHRASE }}
           TRACK_ACCOUNT_SALT: ${{ secrets.TRACK_ACCOUNT_SALT }}
+          PROGRAM: ${{ github.event.inputs.program }}
         run: |
+          case "$PROGRAM" in BTC-2) copies=private/btc2/account ;; *) copies=private/account ;; esac
           umask 077
           printf '%s' "$PASS" > "$RUNNER_TEMP/passphrase"
           python3 tools/account_commitment.py \
-            --archive private/account/*.json.enc \
+            --archive "$copies"/*.json.enc \
             --passphrase-file "$RUNNER_TEMP/passphrase"
           shred -u "$RUNNER_TEMP/passphrase"

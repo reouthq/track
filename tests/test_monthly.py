@@ -63,16 +63,17 @@ class Returns(unittest.TestCase):
         self.assertAlmostEqual(by_month(rows)["2026-10"]["ret_l1_itd"],
                                (1 + 0.1 / 3) ** 3 - 1)
 
-    def test_a_month_holding_only_record_inception_has_no_return(self):
+    def test_a_month_holding_only_record_inception_has_no_row(self):
+        # Record inception at the end of a month opens the next month, the first period.
         _, _, rows = run([("2026-09-30", 100), ("2026-10-01", 110)],
                          closes={"2026-09-30": 50_000.0, "2026-10-01": 55_000.0})
-        september = by_month(rows)["2026-09"]
-        for column in ("ret_twr", "ret_l1", "ret_btc", "ret_twr_itd", "ret_l1_itd",
-                       "ret_btc_itd", "mwr_itd", "trailing_30d", "trailing_65d"):
-            self.assertIsNone(september[column], column)
-        self.assertEqual(september["return_days_itd"], 0)
-        self.assertAlmostEqual(by_month(rows)["2026-10"]["ret_twr"], 0.10)
-        self.assertAlmostEqual(by_month(rows)["2026-10"]["ret_btc"], 0.10)
+        self.assertEqual(sorted(by_month(rows)), ["2026-10"])
+        october = by_month(rows)["2026-10"]
+        self.assertAlmostEqual(october["ret_twr"], 0.10)
+        self.assertAlmostEqual(october["ret_btc"], 0.10)
+        self.assertEqual(october["return_days_itd"], 1)
+        _, _, rows = run([("2026-09-30", 100)], closes={"2026-09-30": 50_000.0})
+        self.assertEqual(rows, [])
 
     def test_a_month_without_any_benchmark_close_has_no_benchmark_return(self):
         # A missing close is not a flat benchmark: the return is unknown, not zero.

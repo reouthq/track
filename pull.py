@@ -19,7 +19,7 @@ and then reports the delay; anything else means nothing is to be committed.
     python3 pull.py --record-inception 2026-10-01 \
         --archive private/archive/*.json.enc \
         --passphrase-file PATH \
-        [--out DIR] [--ots PATH]
+        [--program BTC-2] [--out DIR] [--ots PATH]
 """
 
 import argparse
@@ -86,6 +86,14 @@ CORRECTIONS = [
      "2026-10-22 recomputed under Methodology section 3 as amended 2026-10-25; "
      "the index values after it follow"),
 ]
+
+# The programs whose records this repository keeps. For each: its folder, the multiple its
+# derived series divides by (section 1 of its Methodology), whether a day the exchange gives
+# no record of is computed (section 2), and the corrections declared for its files (section 5).
+PROGRAMS = {
+    "BTC-1": {"folder": ".", "leverage": 3.0, "computes_missing_days": False, "corrections": CORRECTIONS},
+    "BTC-2": {"folder": "btc2", "leverage": 4.0, "computes_missing_days": True, "corrections": []},
+}
 
 # Entry prices rebuilt from fills are computed exactly; this only allows for the
 # exchange stating an average to fewer digits than the division gives.
@@ -1010,10 +1018,11 @@ def monthly_rows(equity, transfers):
 
     Each row is struck at the last valuation point of the month that the record
     holds, stated in `through_utc`; for the month in progress that point moves
-    with every run.
+    with every run. Record inception opens the first period and ends none, so a
+    month that holds no other valuation point has no row.
     """
     rows = []
-    for month in sorted({r["date_utc"][:7] for r in equity}):
+    for month in sorted({r["date_utc"][:7] for r in equity[1:]}):
         upto = [r for r in equity if r["date_utc"][:7] <= month]
         inside = [r for r in upto if r["date_utc"][:7] == month]
         before = upto[:len(upto) - len(inside)]
@@ -1153,15 +1162,17 @@ def logged_corrections(path):
     return out
 
 
-def check_corrected(path, rel, rows, columns, logged):
+def check_corrected(path, rel, rows, columns, logged, declared=None):
     """A published row is final except where a declared correction covers it (section 5).
 
     Returns (the published lines, the correction rows this run adds). A cell may
-    differ from its published value only where CORRECTIONS covers its file, day and
-    column. The first run to compute the corrected value logs it; every later run
-    must compute the same value again, and a logged correction whose cell no longer
-    differs stops the run as well.
+    differ from its published value only where `declared`, the program's declared
+    corrections (CORRECTIONS unless given), covers its file, day and column. The
+    first run to compute the corrected value logs it; every later run must compute
+    the same value again, and a logged correction whose cell no longer differs stops
+    the run as well.
     """
+    declared = CORRECTIONS if declared is None else declared
     if not os.path.exists(path):
         return [], []
     published = open(path).read().splitlines()
@@ -1180,7 +1191,7 @@ def check_corrected(path, rel, rows, columns, logged):
             log = logged.get((day, rel, column))
             if was == now and log is None:
                 continue
-            cover = [c for c in CORRECTIONS if c[0] == rel and day >= c[1] and column in c[2]]
+            cover = [c for c in declared if c[0] == rel and day >= c[1] and column in c[2]]
             if was == now or not cover:
                 raise SystemExit(f"this run would change the published row {day}; "
                                  f"the record is not produced")
@@ -1262,7 +1273,8 @@ def retained_copies(copies):
     return out
 
 
-def publish(root, equity, transfers, income_daily, monthly, benchmark, private, computed=None):
+def publish(root, equity, transfers, income_daily, monthly, benchmark, private, computed=None,
+            declared=None):
     """Write the record into a checkout of it (sections 5 and 6), or write nothing.
 
     The manifest covers two kinds of file, so that the day's hash reaches
@@ -1299,7 +1311,8 @@ def publish(root, equity, transfers, income_daily, monthly, benchmark, private, 
                        COMPUTED_COLUMNS))
     corrections = "data/corrections.csv"
     lines, corrected = check_corrected(os.path.join(root, tables[0][0]), tables[0][0], equity,
-                                       EQUITY_COLUMNS, logged_corrections(os.path.join(root, corrections)))
+                                       EQUITY_COLUMNS, logged_corrections(os.path.join(root, corrections)),
+                                       declared)
     published = max(len(lines) - 1, 0)
     for rel, rows, columns in tables[1:]:
         check_unchanged(os.path.join(root, rel), rows, columns)
@@ -1438,34 +1451,33 @@ def main():
     ap.add_argument("--archive", required=True, nargs="+", metavar="COPY",
                     help="every encrypted copy of the exchange's records; the newest is this run's")
     ap.add_argument("--passphrase-file", required=True)
-    ap.add_argument("--leverage", type=float, default=3.0, help="section 1")
-    ap.add_argument("--versions", default=os.path.join(os.path.dirname(__file__),
-                                                       "attest", "versions.md"))
-    ap.add_argument("--accounts", default=os.path.join(os.path.dirname(__file__),
-                                                       "attest", "accounts.md"))
+    ap.add_argument("--program", default="BTC-1", choices=sorted(PROGRAMS))
+    ap.add_argument("--versions", help="the program's version register, unless its own")
+    ap.add_argument("--accounts", help="the program's account register, unless its own")
     ap.add_argument("--out", metavar="DIR",
                     help="a checkout of the record to publish into; without it nothing is written")
     ap.add_argument("--ots", default="ots", help="the OpenTimestamps client")
-    ap.add_argument("--compute-missing-days", action="store_true",
-                    help="compute a day the exchange gives no record of (section 2); without it "
-                         "the next interval spans the day")
     ap.add_argument("--notice", metavar="FILE",
                     help="write here what to tell the operator about days without a record")
     a = ap.parse_args()
+    program = PROGRAMS[a.program]
+    home = os.path.join(os.path.dirname(os.path.abspath(__file__)), program["folder"])
+    computes = program["computes_missing_days"]
 
     copies = {path: read_archive(path, a.passphrase_file) for path in a.archive}
     # The newest copy holds this run's own responses, which the day's manifest lists.
     newest = max(copies, key=lambda path: copies[path][1]["fetched_at_ms"])
     checked = check_account([doc for _, doc in copies.values()],
-                            registered_commitments(a.accounts), os.environ.get(ACCOUNT_SALT))
+                            registered_commitments(a.accounts or os.path.join(home, "attest", "accounts.md")),
+                            os.environ.get(ACCOUNT_SALT))
     print(f"# the account the key reads, against the register: agrees in {checked} copies")
     history = combine([doc for _, doc in copies.values()])
 
     # A day the exchange gives no record of is told to the operator. Where the record
     # computes such days, it ends at the day before one until the day may be computed.
     between, after = missing_days(history, a.record_inception, now_ms())
-    stop = first_waiting(between, now_ms()) if a.compute_missing_days else None
-    computed = [d for d in between if a.compute_missing_days and (stop is None or d < stop)]
+    stop = first_waiting(between, now_ms()) if computes else None
+    computed = [d for d in between if computes and (stop is None or d < stop)]
     states = ([(d, "computed from the exchange's ledger, fills and public mark price" if d in computed
                 else "waiting for the exchange; computed if no record comes" if stop
                 else "left without a row; the next interval spans it") for d in between]
@@ -1531,8 +1543,9 @@ def main():
                                   flow_mark_candles(flow_minutes(records, income, FLOW_VALUATION_FROM)),
                                   FLOW_VALUATION_FROM)
     equity, transfers, income_daily, checks = build(
-        records, income, closes, program_versions(a.versions),
-        a.record_inception, a.leverage, flow_values)
+        records, income, closes,
+        program_versions(a.versions or os.path.join(home, "attest", "versions.md")),
+        a.record_inception, program["leverage"], flow_values)
     monthly = monthly_rows(equity, transfers)
 
     # The gap itself is not printed: a gap of one unit of the exchange's precision,
@@ -1548,7 +1561,7 @@ def main():
     if a.out:
         manifest = publish(a.out, equity, transfers, income_daily, monthly, benchmark,
                            retained_copies({path: plain for path, (plain, _) in copies.items()}),
-                           computed if a.compute_missing_days else None)
+                           computed if computes else None, program["corrections"])
         if manifest is None:
             print("# nothing new to publish; nothing written")
         else:
@@ -1565,11 +1578,11 @@ def main():
             sys.exit(2)
         return
 
-    published = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                             "data", "equity_daily.csv")
+    published = os.path.join(home, "data", "equity_daily.csv")
     lines, corrected = check_corrected(published, "data/equity_daily.csv", equity, EQUITY_COLUMNS,
                                        logged_corrections(os.path.join(os.path.dirname(published),
-                                                                       "corrections.csv")))
+                                                                       "corrections.csv")),
+                                       program["corrections"])
     print(f"# published rows kept by this run: {max(len(lines) - 1, 0)}; "
           f"corrections it would log: {len(corrected)}")
 

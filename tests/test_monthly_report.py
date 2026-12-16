@@ -292,6 +292,21 @@ class Report(unittest.TestCase):
         with open(os.path.join(self.root, "reports", "2026-03.md"), "rb") as f:
             self.assertEqual(f.read(), before)
 
+    # --- another program ----------------------------------------------------
+
+    def test_a_report_names_its_program_and_where_its_record_is_kept(self):
+        self.publish(navs("2026-12-31", "2027-01-31", [100, 101]))
+        text = monthly_report.render(self.root, "2027-01", "BTC-2")
+        self.assertIn("BTC-2, the record of reout.", text)
+        self.assertIn("- The record: `github.com/reouthq/track/tree/main/btc2`", text)
+        self.assertNotIn("BTC-1", text.split("### Changes")[0])
+        self.assertIn("- Valuation points in this report: 2027-01-01 to 2027-01-31", text)
+
+    def test_the_month_that_holds_only_record_inception_has_no_report(self):
+        self.publish(navs("2026-12-31", "2027-01-31", [100, 101]))
+        with self.assertRaises(SystemExit):
+            monthly_report.render(self.root, "2026-12", "BTC-2")
+
 
 if __name__ == "__main__":
     unittest.main()

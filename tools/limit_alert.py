@@ -12,7 +12,7 @@ the record may be published elsewhere (during the rehearsal, into a private repo
 
 The log names levels only, never values; the values are in the published files already.
 
-    python3 tools/limit_alert.py --root <a checkout of the record>
+    python3 tools/limit_alert.py --root <a checkout of the record> [--program BTC-2]
 """
 
 import argparse
@@ -41,6 +41,7 @@ def latest_month(root):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--root", required=True, help="a checkout of the record")
+    ap.add_argument("--program", default="BTC-1", choices=sorted(mr.pull.PROGRAMS))
     a = ap.parse_args()
 
     row = latest_month(a.root)
@@ -48,7 +49,8 @@ def main():
         print("# no month published yet; nothing to assess")
         return
     reached = []
-    for metric, _stated, values, unit in mr.thresholds(REPOSITORY):
+    for metric, _stated, values, unit in mr.thresholds(
+            os.path.join(REPOSITORY, mr.pull.PROGRAMS[a.program]["folder"])):
         name = mr.level(mr.METRICS[metric](row), values, unit)
         print(f"# {metric}: {name}")
         if name not in ("none", "not assessed"):
@@ -64,7 +66,7 @@ def main():
         print("# a level is reached, and no notification channel is set (NTFY_TOPIC)")
         return
     req = urllib.request.Request(f"https://ntfy.sh/{topic}", data=message.encode(), method="POST",
-                                 headers={"Title": "BTC-1: Risk Limits level reached", "Priority": "high"})
+                                 headers={"Title": f"{a.program}: Risk Limits level reached", "Priority": "high"})
     with urllib.request.urlopen(req, timeout=20) as r:
         print(f"# notice sent: HTTP {r.status}")
 
