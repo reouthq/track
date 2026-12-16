@@ -21,7 +21,7 @@ triggered, forgoes any subsequent recovery; tail risk is managed through positio
 Operational halts are reserved for system faults, meaning evidence that the system is not operating as
 designed, whose signals are specific and have a defined remedy (section 5). Whether the strategy has
 decayed cannot be told from P&L alone within a useful time, so it is judged through the reviews of
-section 4 and the scheduled renewals of the Program (Methodology, section 7).
+section 4 and the renewals of the Program (Methodology, section 7).
 
 ## 2. Pre-declared ranges
 

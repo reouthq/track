@@ -290,10 +290,9 @@ covers the procedure, not the data, and running the procedure is not a change of
 | Program | A change to any term in section 1 other than Capital | This Methodology is amended and the change is announced before it takes effect. A change of Program closes the record and commences a new one |
 
 A change of version resets no statistic: drawdown, days underwater and trailing measures run on the
-Program's single continuous series. Renewals follow a schedule announced in advance and are neither
-brought forward nor put off because of recent performance. A renewal that fails its pre-declared
-acceptance test is not deployed, and this is disclosed in the Monthly Report. No version change is
-made in response to losses.
+Program's single continuous series. Renewals are made on the operator's own schedule. A renewal is
+deployed only once it has passed an acceptance test declared before its results were known. No version
+change is made in response to losses.
 
 **Account roster.** The record comprises all accounts recorded in the account register. Accounts are
 added or removed only in accordance with the following procedure, which prevents a change of account

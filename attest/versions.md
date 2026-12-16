@@ -9,10 +9,9 @@ A version number says the class of the change that made it. A renewal raises the
 (1.0 to 1.0.1) and a logic change the second (1.0 to 1.1). A change of Program is not a version: it
 closes the record and opens a new one under a new name (Methodology, section 7).
 
-Renewals are scheduled monthly. Each month a renewal is trained and tested against an acceptance
-test declared before its results are known. A renewal that passes is announced in this register and
-deployed no earlier than seven days later; a month in which none passes keeps the version in effect,
-and the Monthly Report says so. Logic changes are made when ready, under the same notice and test.
+Renewals and logic changes are made on the operator's own schedule. Each is tested against an
+acceptance test declared before its results are known. One that passes is announced in this register
+and deployed no earlier than seven days later.
 
 | # | Version | Deployed (UTC) | Class | Sealed configuration hash | Anchor |
 |---|---|---|---|---|---|
