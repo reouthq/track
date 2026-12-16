@@ -10,12 +10,17 @@ basis on which it withholds it.
 The Program trades the proprietary capital of reout, which is not registered with any financial
 regulator.
 
-The Program is traded only in the accounts listed in the account register. The operator does not
-trade the Program, or a strategy substantially the same as it, in any other account, under the name
-reout or under any other name, and does not publish another record of it. The operator gives
-institutional allocators and independent verifiers a written attestation of this paragraph. An
-account at another venue in which the Program is traded is added to the account register before it
-is used (Methodology, section 7).
+The Program is traded only in the accounts listed in the account register. Since 16 December 2026
+the operator has also traded BTC-2, a separate program, in a separate account. Some of BTC-2's
+signals come from the Program's own model, under different trading rules, and the two may hold
+similar positions at the same time. BTC-2 is not part of this record and will have a record of its
+own.
+
+Apart from BTC-2, the operator does not trade the Program, or a strategy substantially the same as
+it, in any other account, under the name reout or under any other name, and does not publish another
+record of it. The operator gives institutional allocators and independent verifiers a written
+attestation of this paragraph and the one before it. An account at another venue in which the
+Program is traded is added to the account register before it is used (Methodology, section 7).
 
 Nothing in this document or its repository constitutes an offer, a solicitation or investment
 advice. The Program's signals are not sold, and no investors are solicited. The Program is not

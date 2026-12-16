@@ -6,9 +6,8 @@ versions; no metric is reset on a change of version. Version 1.0 was deployed be
 before this rule applied, and its sealed configuration is anchored before record inception.
 
 A version number says the class of the change that made it. A renewal raises the last place
-(1.0 to 1.0.1), a logic change the second (1.0 to 1.1), and a program change that keeps the mandate
-the first (1.x to 2.0). A change of mandate is not a version: it closes the record and opens a new
-one under a new name.
+(1.0 to 1.0.1) and a logic change the second (1.0 to 1.1). A change of Program is not a version: it
+closes the record and opens a new one under a new name (Methodology, section 7).
 
 Renewals are scheduled monthly. Each month a renewal is trained and tested against an acceptance
 test declared before its results are known. A renewal that passes is announced in this register and
