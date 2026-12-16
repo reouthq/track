@@ -5,12 +5,18 @@ name: Key check
 # that the exchange answers requests made from GitHub's runners.
 # Also confirms that the record's sources can be read: the
 # exchange's daily account snapshots and the income ledger.
-# Prints permissions, HTTP statuses, the calendar dates the snapshots cover,
-# and hash prefixes of the latest records: no balance, position or other
-# account data, and no count that would show how active the account is.
+# Prints permissions, HTTP statuses and the calendar dates the snapshots cover:
+# no balance, position or other account data, nor a hash of any, and no count
+# that would show how active the account is.
 
 on:
   workflow_dispatch:
+    inputs:
+      program:
+        description: "The program whose key is checked"
+        type: choice
+        options: [BTC-1, BTC-2]
+        default: BTC-1
 
 permissions:
   contents: read
@@ -22,8 +28,11 @@ jobs:
     steps:
       - name: Check the key and the exchange's reachability
         env:
-          BINANCE_API_KEY: ${{ secrets.BINANCE_API_KEY }}
-          BINANCE_API_SECRET: ${{ secrets.BINANCE_API_SECRET }}
+          PROGRAM: ${{ github.event.inputs.program }}
+          BTC1_KEY: ${{ secrets.BINANCE_API_KEY }}
+          BTC1_SECRET: ${{ secrets.BINANCE_API_SECRET }}
+          BTC2_KEY: ${{ secrets.BTC2_BINANCE_API_KEY }}
+          BTC2_SECRET: ${{ secrets.BTC2_BINANCE_API_SECRET }}
           # The exchange refuses GitHub's runners, which are in the United
           # States. Its API is reached through a proxy that relays TLS tunnels
           # and cannot read or alter them.
@@ -34,8 +43,13 @@ jobs:
           import hashlib, hmac, json, os, sys, time
           import urllib.error, urllib.parse, urllib.request
 
-          KEY = os.environ["BINANCE_API_KEY"]
-          SECRET = os.environ["BINANCE_API_SECRET"].encode()
+          PROGRAM = os.environ["PROGRAM"] or "BTC-1"
+          NAME = PROGRAM.replace("-", "")
+          KEY = os.environ[NAME + "_KEY"]
+          SECRET = os.environ[NAME + "_SECRET"].encode()
+          if not KEY or not SECRET:
+              sys.exit(f"{PROGRAM} has no key in this repository's secrets")
+          print(f"the key of {PROGRAM}")
 
           def call(url, signed=False, params=None):
               q = dict(params or {})
@@ -101,9 +115,10 @@ jobs:
           print(f"futures account read: HTTP {status}" + ("" if status == 200 else f" ({error_text(body)})"))
           failed = failed or status != 200
 
-          # The record's sources. The exchange keeps daily snapshots for 30 days.
-          import calendar, datetime as dt
-          start_ms = calendar.timegm((2026, 9, 28, 0, 0, 0)) * 1000
+          # The record's sources, over the span fetch.py asks for: of a longer one the
+          # exchange leaves out the newest days without saying so.
+          import datetime as dt
+          start_ms = int(time.time() * 1000) - 29 * 86_400_000
           status, body = call("https://api.binance.com/sapi/v1/accountSnapshot", signed=True,
                               params={"type": "FUTURES", "startTime": start_ms,
                                       "endTime": int(time.time() * 1000), "limit": 30})
@@ -119,28 +134,6 @@ jobs:
               # Timestamps and counts only: no balance is printed.
               print("snapshot stamps: " + ", ".join(s.strftime("%m-%dT%H:%M:%SZ") for s in stamps[-4:]))
               print(f"snapshot assets per day: {sorted({len((v.get('data') or {}).get('assets', [])) for v in vos})}")
-
-              # For how long does a published record keep changing? Hash prefixes of
-              # the two latest records, whole and as the figures use them (balances
-              # and positions that hold a quantity). Compared across hourly runs.
-              def prefix(obj):
-                  return hashlib.sha256(json.dumps(obj, sort_keys=True).encode()).hexdigest()[:12]
-
-              def used(v):
-                  data = v.get("data") or {}
-                  return {
-                      "assets": sorted([a.get("asset", ""), a.get("walletBalance", ""),
-                                        a.get("marginBalance", "")] for a in data.get("assets") or []),
-                      "positions": sorted([p.get("symbol", ""), p.get("positionAmt", ""),
-                                           p.get("entryPrice", ""), p.get("markPrice", ""),
-                                           p.get("unRealizedProfit", "")]
-                                          for p in data.get("position") or []
-                                          if float(p.get("positionAmt") or 0) != 0),
-                  }
-
-              for v in sorted(vos, key=lambda v: v["updateTime"])[-2:]:
-                  day = dt.datetime.utcfromtimestamp(v["updateTime"] / 1000).strftime("%Y-%m-%d")
-                  print(f"record fingerprint {day}: whole {prefix(v)} · used {prefix(used(v))}")
           else:
               print(f"daily snapshots: HTTP {status} ({error_text(body)})")
               failed = True
@@ -148,9 +141,9 @@ jobs:
           status, body = call("https://fapi.binance.com/fapi/v1/income", signed=True,
                               params={"startTime": start_ms, "limit": 1})
           if status == 200:
-              print(f"income ledger since 2026-09-28: HTTP 200, entries present={len(json.loads(body)) > 0}")
+              print(f"income ledger, last 29 days: HTTP 200")
           else:
-              print(f"income ledger since 2026-09-28: HTTP {status} ({error_text(body)})")
+              print(f"income ledger, last 29 days: HTTP {status} ({error_text(body)})")
               failed = True
 
           sys.exit(1 if failed else 0)
