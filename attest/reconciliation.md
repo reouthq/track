@@ -8,4 +8,4 @@ with the explanation of any difference, and the monthly report for the month sta
 
 | Month | Wallet balance at the month's last valuation point | Income ledger sums to that balance | Transfers match | Outcome and explanation |
 |---|---|---|---|---|
-| n/a | n/a | n/a | n/a | No month reconciled since record inception |
+| 2026-10 | agrees | agrees | agrees | The three sources agree. |
