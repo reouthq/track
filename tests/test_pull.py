@@ -461,6 +461,24 @@ class WhatARecordMustHold(unittest.TestCase):
             {"updateTime": mark("2026-03-01"), "data": {}}]})}
         self.stops(doc, "holds no balance")
 
+    def test_the_empty_days_before_the_first_deposit_are_passed_over(self):
+        # The exchange records a new account before anything is in it.
+        empty = {"updateTime": mark("2026-02-28"), "data": {"assets": [], "position": []}}
+        day = json.loads(record_doc("2026-03-01", 100, [])["daily_records_response"])["snapshotVos"][0]
+        doc = {"daily_records_response": json.dumps({"snapshotVos": [day, empty]})}
+        self.assertEqual([r["date"] for r in pull.daily_records(doc)], ["2026-03-01"])
+
+    def test_a_day_without_a_balance_after_the_first_deposit_stops_the_run(self):
+        day = json.loads(record_doc("2026-03-01", 100, [])["daily_records_response"])["snapshotVos"][0]
+        empty = {"updateTime": mark("2026-03-02"), "data": {"assets": [], "position": []}}
+        doc = {"daily_records_response": json.dumps({"snapshotVos": [day, empty]})}
+        self.stops(doc, "on 2026-03-02 the record holds no balance")
+
+    def test_positions_without_a_balance_at_the_start_stop_the_run(self):
+        held = {"updateTime": mark("2026-03-01"),
+                "data": {"assets": [], "position": [position("0.1", 50000, 51000, 100)]}}
+        self.stops({"daily_records_response": json.dumps({"snapshotVos": [held]})}, "holds no balance")
+
     def test_a_record_stamped_at_another_hour_stops_the_run(self):
         # The mark check reads the same timestamp, so it cannot notice.
         doc = record_doc("2026-03-01", 100, [])

@@ -190,9 +190,17 @@ def daily_records(doc):
     day, which moved daily returns by up to 1.1 percentage points. It is still
     read for one purpose: the positions' stated P&L must add up to it, or the
     record is not internally consistent and nothing is produced.
+
+    The exchange keeps a record of an account from before its first deposit, with nothing
+    in it. Such days at the start are passed over; a day without a balance after the first
+    one with something in it stops the run.
     """
+    vos = sorted(json.loads(doc["daily_records_response"])["snapshotVos"],
+                 key=lambda v: int(v["updateTime"]))
+    first = next((i for i, v in enumerate(vos)
+                  if any((v.get("data") or {}).get(k) for k in ("assets", "position"))), 0)
     out = []
-    for v in json.loads(doc["daily_records_response"])["snapshotVos"]:
+    for v in vos[first:]:
         data = v.get("data") or {}
         assets = data.get("assets") or []
         stated = data.get("position") or []
@@ -243,7 +251,6 @@ def daily_records(doc):
 
         out.append({"date": day, "ts": ts, "nav": wallet + unrealized,
                     "wallet": wallet, "mark": mark})
-    out.sort(key=lambda r: r["ts"])
     return out
 
 
