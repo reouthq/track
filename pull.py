@@ -198,7 +198,7 @@ def daily_records(doc):
     vos = sorted(json.loads(doc["daily_records_response"])["snapshotVos"],
                  key=lambda v: int(v["updateTime"]))
     first = next((i for i, v in enumerate(vos)
-                  if any((v.get("data") or {}).get(k) for k in ("assets", "position"))), 0)
+                  if (v.get("data") or {}).get("assets") or held_sides(v)), 0)
     out = []
     for v in vos[first:]:
         data = v.get("data") or {}

@@ -462,8 +462,9 @@ class WhatARecordMustHold(unittest.TestCase):
         self.stops(doc, "holds no balance")
 
     def test_the_empty_days_before_the_first_deposit_are_passed_over(self):
-        # The exchange records a new account before anything is in it.
-        empty = {"updateTime": mark("2026-02-28"), "data": {"assets": [], "position": []}}
+        # The exchange records a new account before anything is in it, and states its sides at a size of zero.
+        empty = {"updateTime": mark("2026-02-28"),
+                 "data": {"assets": [], "position": [position("0", 0, 0, 0)]}}
         day = json.loads(record_doc("2026-03-01", 100, [])["daily_records_response"])["snapshotVos"][0]
         doc = {"daily_records_response": json.dumps({"snapshotVos": [day, empty]})}
         self.assertEqual([r["date"] for r in pull.daily_records(doc)], ["2026-03-01"])
