@@ -11,9 +11,11 @@ The Program trades the proprietary capital of reout, which is not registered wit
 regulator.
 
 The Program is traded only in the accounts listed in the account register. The operator also trades
-BTC-1, a separate program with a record of its own, in a separate account. Some of the Program's
-signals come from BTC-1's model, under different trading rules, and the two may hold similar
-positions at the same time. Their results are therefore not independent.
+BTC-1, a separate program with a record of its own, in a separate account. BTC-1 is retired from
+31 December 2026 in favour of the Program. It opens no new positions after 23:40 UTC that day, and the
+positions it still holds close under its own rules. Some of the Program's signals come from BTC-1's
+model, under different trading rules, so while both are trading they may hold similar positions at
+the same time, and their results over that period are not independent.
 
 Apart from BTC-1, the operator does not trade the Program, or a strategy substantially the same as
 it, in any other account, under the name reout or under any other name, and does not publish another

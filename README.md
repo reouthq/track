@@ -1,20 +1,20 @@
 # reout
 
-### BTC-1 · live track record
+### BTC-1
 
 BTC-1 is the first of the systematic trading programs developed and operated by reout. A program is
 named by the asset it trades and a number: an improvement to it is a new version under the same name,
-in the same record, and a different strategy is a new program with a record of its own. A program
-that allocates among other managers' programs, rather than trading a market itself, is named MM,
-for multi-manager, and a number; admitting and removing a manager are part of its record, a manager
-it has removed stays in its history, and its record begins at its own inception. BTC-1
+in the same record, and a different strategy is a new program with a record of its own. BTC-1
 is a directional strategy on the BTCUSDT perpetual contract, long and short. Its signals come from a
 self-supervised, memory-based model rather than from hand-written indicators; everything downstream, from execution to
 this record, is automated. From record inception, every deployed version of the model is hashed and
 anchored on Bitcoin before it trades. At record inception the program runs proprietary capital. Its record
 begins at a date fixed in advance. This repository is the public record of the account that runs it. Its contents are produced
 by a scheduled job that reads the exchange API with a read-only key, and each day's files are
-hashed and anchored on the Bitcoin blockchain with OpenTimestamps.
+hashed and anchored on the Bitcoin blockchain with OpenTimestamps. From 31 December 2026 BTC-1 is
+retired in favour of BTC-2. It opens no new positions after 23:40 UTC that day, and its record ends
+once the positions still open have closed under its own rules (Disclosure, section 1). The record
+stays published.
 
 ### BTC-2
 

@@ -10,6 +10,14 @@ basis on which it withholds it.
 The Program trades the proprietary capital of reout, which is not registered with any financial
 regulator.
 
+From 31 December 2026 the Program is retired in favour of BTC-2, which uses the Program's model
+under different trading rules and has had a record of its own since 18 December 2026. The Program
+opens no new positions after 23:40 UTC that day. Positions still open then are closed by its own
+rules rather than early, and the record ends at the first Valuation Point at which the Account holds
+no position; the Monthly Report for that month is the last. The halt is entered in the intervention
+log. The Account stays in the account register until its balance is zero and reconciled
+(Methodology, section 7), and the record stays published.
+
 The Program is traded only in the accounts listed in the account register. Since 16 December 2026
 the operator has also traded BTC-2, a separate program, in a separate account. Some of BTC-2's
 signals come from the Program's own model, under different trading rules, and the two may hold
